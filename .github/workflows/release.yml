@@ -1,0 +1,24 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Check that the tag is the version in extension.json
+        run: grep -q "\"version\". \"${GITHUB_REF_NAME#v}\"" extension.json
+      - run: ./package.sh publish
+        env:
+          AIRCAST_API_URL: ${{ vars.AIRCAST_API_URL }}
+          AIRCAST_TOKEN: ${{ secrets.AIRCAST_TOKEN }}

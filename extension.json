@@ -1,0 +1,31 @@
+{
+  "id": "@aircast/pi-camera",
+  "version": "0.1.0",
+  "name": "Raspberry Pi camera",
+  "author": "Aircast",
+  "summary": "Live video from a camera on the Raspberry Pi's ribbon cable.",
+  "category": "Cameras",
+  "run": ["aircast-pi-camera"],
+  "permissions": ["camera", "drone"],
+  "packages": ["rpicam-apps-encoder"],
+  "hardware": [
+    { "name": "Raspberry Pi camera", "modalias": "of:N*Csony,imx*" },
+    { "name": "Raspberry Pi camera", "modalias": "of:N*Covti,ov*" }
+  ],
+  "minAircast": "1.1.0",
+  "does": [
+    "Finds the camera on the ribbon cable and adds it to Aircast",
+    "Changes the resolution, frame rate and bitrate",
+    "Turns the picture when the camera is mounted upside down",
+    "Runs two cameras on a Raspberry Pi 5"
+  ],
+  "worksWith": [
+    "Raspberry Pi Camera Module 1, 2 and 3",
+    "Raspberry Pi HQ and Global Shutter cameras"
+  ],
+  "without": "A camera on the ribbon cable gives no video. USB and network cameras still work.",
+  "guide": {
+    "title": "Connect a CSI camera",
+    "url": "https://aircast.one/docs/hardware/cameras/csi"
+  }
+}
