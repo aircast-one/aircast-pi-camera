@@ -20,6 +20,7 @@ var listed = regexp.MustCompile(`(?m)^(\d+) : (\S+) \[`)
 type camera struct {
 	index int
 	model string
+	modes []sensorMode
 }
 
 func (c camera) name() string {
@@ -41,9 +42,14 @@ func attached(ctx context.Context) ([]camera, error) {
 
 func parseCameras(said string) []camera {
 	var found []camera
-	for _, m := range listed.FindAllStringSubmatch(said, -1) {
-		if index, err := strconv.Atoi(m[1]); err == nil {
-			found = append(found, camera{index: index, model: m[2]})
+	heads := listed.FindAllStringSubmatchIndex(said, -1)
+	for i, h := range heads {
+		end := len(said)
+		if i+1 < len(heads) {
+			end = heads[i+1][0]
+		}
+		if index, err := strconv.Atoi(said[h[2]:h[3]]); err == nil {
+			found = append(found, camera{index: index, model: said[h[4]:h[5]], modes: parseModes(said[h[1]:end])})
 		}
 	}
 	return found

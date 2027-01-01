@@ -80,7 +80,7 @@ func setUp(t *testing.T, script string) rig {
 	dir, err := os.MkdirTemp("", "csi")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	command := func(s Settings, _ int) []string { return []string{"sh", "-c", script, "sh", s.Resolution} }
+	command := func(s Settings, _ camera) []string { return []string{"sh", "-c", script, "sh", s.Resolution} }
 	s, err := New(filepath.Join(dir, "settings.json"), one, aircast{url: web.URL}, command, slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	h, err := api.Handler("test", s.Routes())
@@ -142,7 +142,7 @@ func text(t *testing.T, from io.Reader) string {
 
 func TestTheCamerasAreReadFromTheList(t *testing.T) {
 	found := parseCameras(listing)
-	require.Equal(t, []camera{{index: 0, model: "imx708"}, {index: 1, model: "ov5647"}}, found)
+	require.Equal(t, []camera{{index: 0, model: "imx708", modes: []sensorMode{{width: 1536, height: 864, bits: 10, rate: 120.13, seenWidth: 3072, seenHeight: 1728}}}, {index: 1, model: "ov5647"}}, found)
 	require.Equal(t, "csi", found[0].name())
 	require.Equal(t, "csi-2", found[1].name())
 	require.Empty(t, parseCameras("No cameras available!\n"))
@@ -150,11 +150,11 @@ func TestTheCamerasAreReadFromTheList(t *testing.T) {
 
 func TestTheCommandCarriesTheSettings(t *testing.T) {
 	require.Equal(t, "rpicam-vid --nopreview --timeout 0 --camera 1 --codec libav --libav-format mpegts --low-latency --flush "+
-		"--width 1280 --height 720 --framerate 30 --intra 30 --bitrate 2000kbps --output -", strings.Join(usual().command(1), " "))
+		"--width 1280 --height 720 --framerate 30 --intra 30 --bitrate 2000kbps --output -", strings.Join(usual().command(camera{index: 1}), " "))
 	for turn, want := range map[string]string{turnedNone: "", turnedOver: "--hflip --vflip", mirrored: "--hflip", mirroredOver: "--vflip"} {
 		s := usual()
 		s.Turn = turn
-		_, flips, _ := strings.Cut(strings.Join(s.command(0), " "), "2000kbps")
+		_, flips, _ := strings.Cut(strings.Join(s.command(camera{}), " "), "2000kbps")
 		require.Equal(t, want, strings.TrimSpace(strings.TrimSuffix(flips, "--output -")), turn)
 	}
 }

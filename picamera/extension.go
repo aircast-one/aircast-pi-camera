@@ -26,7 +26,7 @@ type Service struct {
 	path    string
 	list    func(context.Context) ([]camera, error)
 	aircast aircast
-	command func(Settings, int) []string
+	command func(Settings, camera) []string
 	log     *slog.Logger
 
 	mu       sync.Mutex
@@ -60,7 +60,7 @@ type Done struct {
 	Status string `json:"status"`
 }
 
-func New(path string, list func(context.Context) ([]camera, error), a aircast, command func(Settings, int) []string, log *slog.Logger) (*Service, error) {
+func New(path string, list func(context.Context) ([]camera, error), a aircast, command func(Settings, camera) []string, log *slog.Logger) (*Service, error) {
 	s, err := load(path)
 	if err != nil {
 		return nil, fmt.Errorf("read the settings: %w", err)
@@ -243,7 +243,7 @@ func (s *Service) getVideo(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	command := func() []string { return s.command(s.settings(c).Settings, c.index) }
+	command := func() []string { return s.command(s.settings(c).Settings, c) }
 	if err := s.player(c).play(w, command); err != nil {
 		return api.Unavailable(err)
 	}
