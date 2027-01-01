@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -15,7 +17,10 @@ import (
 	"github.com/aircast-one/aircast-pi-camera/internal/api"
 )
 
-const lookEvery = 5 * time.Second
+const (
+	lookEvery  = 5 * time.Second
+	outputName = "video.h264"
+)
 
 var (
 	errNoCamera = errors.New("there is no such camera on the ribbon cable")
@@ -24,6 +29,7 @@ var (
 
 type Service struct {
 	path    string
+	output  string
 	list    func(context.Context) ([]camera, error)
 	aircast aircast
 	command func(Settings, camera) []string
@@ -65,7 +71,11 @@ func New(path string, list func(context.Context) ([]camera, error), a aircast, c
 	if err != nil {
 		return nil, fmt.Errorf("read the settings: %w", err)
 	}
-	return &Service{path: path, list: list, aircast: a, command: command, log: log, saved: s, addError: map[string]string{}, players: map[string]*player{}}, nil
+	output := filepath.Join(filepath.Dir(path), outputName)
+	if err := os.Symlink("/dev/stdout", output); err != nil && !errors.Is(err, fs.ErrExist) {
+		return nil, fmt.Errorf("prepare the video output: %w", err)
+	}
+	return &Service{path: path, output: output, list: list, aircast: a, command: command, log: log, saved: s, addError: map[string]string{}, players: map[string]*player{}}, nil
 }
 
 func Run(ctx context.Context, log *slog.Logger, dirs api.Dirs) error {
@@ -233,7 +243,7 @@ func (s *Service) player(c camera) *player {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.players[c.name()] == nil {
-		s.players[c.name()] = &player{}
+		s.players[c.name()] = &player{output: s.output}
 	}
 	return s.players[c.name()]
 }
