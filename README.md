@@ -11,20 +11,23 @@ No Aircast drone yet? Flash one SD card for the Raspberry Pi on your drone. **[G
 - Installs the camera tools it needs, `rpicam-apps-encoder`.
 - When there is no video, its page says why.
 
-The whole extension has been tested against a fake camera program. On a real camera, only its `rpicam-vid` settings have been, without the MPEG-TS packaging.
+Tested on a Raspberry Pi Zero 2 W with an OV5647 camera. Other cameras, and a Raspberry Pi 5, have not been tried yet.
 
 ## Delay
 
-The extension is not in the video's way. Aircast opens a connection to it, and it hands that connection to `rpicam-vid` as its output, so each frame goes from the encoder straight to Aircast. It asks `rpicam-vid` for `--low-latency`, which matters on a Raspberry Pi 5, where the processor encodes the video.
+The extension passes each picture on as soon as it is encoded. It takes plain H.264 from `rpicam-vid`, which reports the time of a picture right after writing it, so the end of a picture is known without waiting for the next one. Then it packs the picture as MPEG-TS and hands it to Aircast.
+
+`rpicam-vid` can make MPEG-TS itself, but on the Raspberry Pi's hardware encoder that holds every picture until the next one is taken, about 18 ms more at 30 fps.
 
 It also picks the sensor mode. Left alone, `rpicam-vid` can read the sensor in a slower mode than it needs to. The extension names the fastest mode that is large enough, unless that mode would show less of the scene than another one.
 
-Measured on a Raspberry Pi Zero 2 W with an OV5647 camera, from the start of the sensor's readout until the encoded picture came through a socket, 720p at 30 fps:
+Measured on a Raspberry Pi Zero 2 W with an OV5647 camera and a dark picture, from the start of the sensor's readout until the encoded picture came through a socket, 720p at 30 fps:
 
-| Sensor mode | Typical | 99% within |
+| | Typical | 99% within |
 | --- | --- | --- |
-| 1920 × 1080, what `rpicam-vid` picks | 69 ms | 70 ms |
-| 1296 × 972, what the extension picks | 54 ms | 58 ms |
+| `rpicam-vid` alone, the 1920 × 1080 sensor mode it picks | 69 ms | 70 ms |
+| `rpicam-vid` alone, the 1296 × 972 sensor mode | 54 ms | 57 ms |
+| The whole extension, which picks 1296 × 972 | 54 ms | 57 ms |
 
 Exposure, the network and the viewer come on top.
 

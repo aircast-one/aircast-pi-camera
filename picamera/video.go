@@ -4,13 +4,12 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net"
 	"net/http"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -19,11 +18,11 @@ const (
 	settled      = 2 * time.Second
 	exitWithin   = time.Second
 	keptOutput   = 4 << 10
+	timesPath    = "/dev/fd/3"
 )
 
-var errNotLocal = errors.New("the video goes only to Aircast on this device")
-
 type player struct {
+	output   string
 	starting sync.Mutex
 
 	mu      sync.Mutex
@@ -52,32 +51,32 @@ func (p *player) play(w http.ResponseWriter, command func() []string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = conn.Close() }()
-	local, ok := conn.(*net.UnixConn)
-	if !ok {
-		return errNotLocal
+	if _, err = io.WriteString(conn, streamHeader); err != nil {
+		return errors.Join(err, conn.Close())
 	}
-	if _, err = io.WriteString(local, streamHeader); err != nil {
-		return err
-	}
-	out, err := local.File()
+	video, videoIn, err := os.Pipe()
 	if err != nil {
-		return err
+		return errors.Join(err, conn.Close())
 	}
-	defer func() { _ = out.Close() }()
+	times, timesIn, err := os.Pipe()
+	if err != nil {
+		return errors.Join(err, conn.Close(), video.Close(), videoIn.Close())
+	}
 
-	running, kill := context.WithCancel(context.Background())
+	running, cancel := context.WithCancel(context.Background())
 	said := &tail{}
+	argv = append(argv, "--save-pts", timesPath, "--output", p.output)
 	cmd := exec.CommandContext(running, program, argv[1:]...) //nolint:gosec // G204: rpicam-vid with the owner's checked settings
-	cmd.Stdout, cmd.Stderr, cmd.WaitDelay = out, said, exitWithin
-	if err := syscall.SetNonblock(int(out.Fd()), false); err != nil {
-		kill()
-		return err
-	}
-	if err := cmd.Start(); err != nil {
-		kill()
+	cmd.Stdout, cmd.ExtraFiles, cmd.Stderr, cmd.WaitDelay = videoIn, []*os.File{timesIn}, said, exitWithin
+	err = errors.Join(cmd.Start(), videoIn.Close(), timesIn.Close())
+	if err != nil {
+		cancel()
 		p.fail(err.Error())
-		return err
+		return errors.Join(err, conn.Close(), video.Close(), times.Close())
+	}
+	kill := func() {
+		cancel()
+		_ = conn.Close()
 	}
 	started := &process{kill: kill, done: make(chan struct{}), started: time.Now()}
 	p.mu.Lock()
@@ -85,36 +84,35 @@ func (p *player) play(w http.ResponseWriter, command func() []string) error {
 	p.mu.Unlock()
 	go func() {
 		defer close(started.done)
-		defer kill()
+		packing := pack(conn, video, times)
+		asked := running.Err() != nil || errors.Is(packing, errReaderLeft)
+		if packing != nil {
+			cancel()
+		}
 		err := cmd.Wait()
-		p.ended(started, running.Err() != nil, err, said.lastLine())
+		p.ended(started, asked, packing, err, said.lastLine())
+		kill()
+		_, _ = video.Close(), times.Close()
 	}()
 	return nil
 }
 
-func (p *player) ended(which *process, asked bool, err error, said string) {
+func (p *player) ended(which *process, asked bool, packing, err error, said string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.current == which {
 		p.current = nil
 	}
-	if asked || err == nil || readerLeft(err) {
+	switch {
+	case asked || packing == nil && err == nil:
 		p.failure = ""
-		return
-	}
-	p.failure = said
-	if said == "" {
+	case packing != nil:
+		p.failure = packing.Error()
+	case said != "":
+		p.failure = said
+	default:
 		p.failure = err.Error()
 	}
-}
-
-func readerLeft(err error) bool {
-	exit, ok := errors.AsType[*exec.ExitError](err)
-	if !ok {
-		return false
-	}
-	status, ok := exit.Sys().(syscall.WaitStatus)
-	return ok && status.Signaled() && status.Signal() == syscall.SIGPIPE
 }
 
 func (p *player) fail(why string) {
@@ -173,7 +171,7 @@ func (s Settings) command(c camera) []string {
 	width, height, _ := strings.Cut(s.Resolution, "x")
 	args := []string{
 		program, "--nopreview", "--timeout", "0", "--camera", strconv.Itoa(c.index),
-		"--codec", "libav", "--libav-format", "mpegts", "--low-latency", "--flush",
+		"--codec", "h264", "--low-latency", "--flush",
 		"--width", width, "--height", height, "--framerate", s.FrameRate, "--intra", s.FrameRate,
 		"--bitrate", s.Bitrate + "kbps",
 	}
@@ -186,5 +184,5 @@ func (s Settings) command(c camera) []string {
 	if s.Turn == turnedOver || s.Turn == mirroredOver {
 		args = append(args, "--vflip")
 	}
-	return append(args, "--output", "-")
+	return args
 }
