@@ -171,7 +171,7 @@ func (s Settings) command(c camera) []string {
 	width, height, _ := strings.Cut(s.Resolution, "x")
 	args := []string{
 		program, "--nopreview", "--timeout", "0", "--camera", strconv.Itoa(c.index),
-		"--codec", "h264", "--low-latency", "--flush",
+		"--codec", "h264", "--inline", "--low-latency", "--flush",
 		"--width", width, "--height", height, "--framerate", s.FrameRate, "--intra", s.FrameRate,
 		"--bitrate", s.Bitrate + "kbps",
 	}
