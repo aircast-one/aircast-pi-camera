@@ -148,7 +148,7 @@ func TestTheCamerasAreReadFromTheList(t *testing.T) {
 }
 
 func TestTheCommandCarriesTheSettings(t *testing.T) {
-	require.Equal(t, "rpicam-vid --nopreview --timeout 0 --camera 1 --codec h264 --low-latency --flush "+
+	require.Equal(t, "rpicam-vid --nopreview --timeout 0 --camera 1 --codec h264 --inline --low-latency --flush "+
 		"--width 1280 --height 720 --framerate 30 --intra 30 --bitrate 2000kbps", strings.Join(usual().command(camera{index: 1}), " "))
 	for turn, want := range map[string]string{turnedNone: "", turnedOver: "--hflip --vflip", mirrored: "--hflip", mirroredOver: "--vflip"} {
 		s := usual()
