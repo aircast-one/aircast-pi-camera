@@ -161,13 +161,24 @@ func (t *tail) lastLine() string {
 	return strings.TrimSpace(lines[len(lines)-1])
 }
 
-func (s Settings) command(index int) []string {
+func (s Settings) sensorMode(c camera) (sensorMode, bool) {
+	wide, high, _ := strings.Cut(s.Resolution, "x")
+	width, _ := strconv.Atoi(wide)
+	height, _ := strconv.Atoi(high)
+	rate, _ := strconv.ParseFloat(s.FrameRate, 64)
+	return fastest(c.modes, width, height, rate)
+}
+
+func (s Settings) command(c camera) []string {
 	width, height, _ := strings.Cut(s.Resolution, "x")
 	args := []string{
-		program, "--nopreview", "--timeout", "0", "--camera", strconv.Itoa(index),
+		program, "--nopreview", "--timeout", "0", "--camera", strconv.Itoa(c.index),
 		"--codec", "libav", "--libav-format", "mpegts", "--low-latency", "--flush",
 		"--width", width, "--height", height, "--framerate", s.FrameRate, "--intra", s.FrameRate,
 		"--bitrate", s.Bitrate + "kbps",
+	}
+	if mode, ok := s.sensorMode(c); ok {
+		args = append(args, "--mode", mode.String())
 	}
 	if s.Turn == turnedOver || s.Turn == mirrored {
 		args = append(args, "--hflip")

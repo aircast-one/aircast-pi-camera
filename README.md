@@ -11,11 +11,22 @@ No Aircast drone yet? Flash one SD card for the Raspberry Pi on your drone. **[G
 - Installs the camera tools it needs, `rpicam-apps-encoder`.
 - When there is no video, its page says why.
 
-It has been tested against a fake camera program, not yet on a real camera.
+The whole extension has been tested against a fake camera program. On a real camera, only its `rpicam-vid` settings have been, without the MPEG-TS packaging.
 
 ## Delay
 
 The extension is not in the video's way. Aircast opens a connection to it, and it hands that connection to `rpicam-vid` as its output, so each frame goes from the encoder straight to Aircast. It asks `rpicam-vid` for `--low-latency`, which matters on a Raspberry Pi 5, where the processor encodes the video.
+
+It also picks the sensor mode. Left alone, `rpicam-vid` can read the sensor in a slower mode than it needs to. The extension names the fastest mode that is large enough, unless that mode would show less of the scene than another one.
+
+Measured on a Raspberry Pi Zero 2 W with an OV5647 camera, from the start of the sensor's readout until the encoded picture came through a socket, 720p at 30 fps:
+
+| Sensor mode | Typical | 99% within |
+| --- | --- | --- |
+| 1920 × 1080, what `rpicam-vid` picks | 69 ms | 70 ms |
+| 1296 × 972, what the extension picks | 54 ms | 58 ms |
+
+Exposure, the network and the viewer come on top.
 
 ## API
 
